@@ -1,0 +1,90 @@
+AZ-104 Governance Guardrails: Policy∧Tags∧Locks→Compliance
+
+Governance = Hierarchy(MG→Sub→RG→Resource) + Policy(rules) + Tags(context) + Locks(protection)
+Policy = Definition/Initiative + Parameters + Scope − Exclusions ± Exemptions → Evaluate → Comply/Remediate
+Tag Policy(require/modify/inherit) → Scope + exceptions → Managed Identity/RBAC → Remediate existing resources → Evaluate → Use(cost/owner/automation)
+Locks = Sub|RG|Resource → Delete(no DELETE) | ReadOnly(read-only control plane) → inherited downward
+Remediation = Modify|Depoy + Identity/RBAC → Task → Monitor → Re-evaluate
+Com Eval = Definition(logic+effect) → Assignment(scope) → Periodic/on-demand/create-update evaluation → State(Compliant/Noncompliant/Exempt) → Diagnose → Remediate/Exempt → Re-evaluate
+
+
+
+Layers: management groups → subscriptions → resource groups → resources; use Policy to define/enforce configuration rules at the right scope, Tags to add business context for organization/cost/automation, and Locks (Delete/ReadOnly) to prevent accidental changes on critical resources.
+# Assign Policy and exceptions = Select built-in/custom definition + set parameters → choose scope (MG/sub/RG/resource) ∧ add exclusions (resources/RGs) ∨ exemptions (justified exceptions with category/expiry) → create assignment → Azure evaluates → compliance reflects applied exceptions.
+# Built-in policy = Browse Definitions → select built-in Policy/Initiative → choose Scope (MG/Subscription/RG/Resource) → set Parameters → set Effect (Audit | Deny | Modify | DeployIfNotExists) → Assign ⇒ Evaluation (existing + new) ⇒ Compliance report ↑/↓ ⇒ optional Exemptions/Remediation tasks ➜ resources corrected or flagged.
+# Compliance Eval = Define policy/initiative (definition: logic+effect) → assign at scope (MG/subscription/RG/resource) → Azure evaluates resources periodically or on-demand → aggregate compliance per assignment (Compliant/Noncompliant/Exempt) → drill-down to resource-level failure cause → remediate or exempt → re-evaluation updates state (lags scale-dependent).
+# Non-Compliant Remediation = Assign modify/deployIfNotExists policy at scope → verify assignment identity perms (✓ RBAC) → filter target set (scope/query) → Create Remediation Task → job runs background, updates existing resources → monitor task logs/errors → wait next evaluation cycle → compliance ↑; handle failures via permissions/scope fix or manual changes.
+# TagPolicy governance = Define tag standard (keys/allowed values) → select built-in/custom tag policies (require/append/modify/inherit) → assign at scope (MG/sub/RG/resource) with parameters ∧ exclusions/exemptions → enable remediation (identity perms ✓) to fix existing resources → evaluate compliance, iterate standards; tags then drive cost/ownership/automation.
+# Locks for R Protection = Choose resource/RG → add Lock:type=ReadOnly (R) ∨ Delete at scope → verify effect: ReadOnly blocks PUT/PATCH/DELETE; Delete blocks DELETE only → test operations → document governance rationale → remove/update lock as-needed.
+
+
+1 Strategic (Objectives→Outcomes)
+- O1: Standardize configs; O2: Protect resources; O3: Monitor compliance; O4: Enable cost visibility; O5: Minimize accidental change
+- Outcomes: ↑Compliance, ↓Config drift, ↑Cost attribution accuracy, ↓Operational risk
+
+2 Architectural (Controls, Scopes, Integration)
+- Controls: Policy (P), Tags (T), Locks (L)
+- Scopes S ∈ {ManagementGroup, Subscription, ResourceGroup, Resource}
+- Integration: P⇄Compliance reports; P→Remediation; P→Defender score; T→Cost mgmt; L→Change prevention
+- Initiatives I = Σ policies; Assignment A: map(D, S, params)
+
+3 Functional (Mechanisms, Effects)
+- Policy objects: Definition D, Assignment A, Parameters θ, Initiative I
+- Rule: (Condition C, Effect E)
+- Effects E ∈ {Deny, Audit, AuditIfNotExists, Modify, DeployIfNotExists, Append}
+- T patterns: Require tag, Require tag+value, Inherit/Append tag, Correct value
+- L types: DeleteLock, ReadOnlyLock ⇒ block{Delete | Write}
+
+4 Technical (Evaluation, Compliance, Exemptions, Remediation)
+- Evaluation: continuous + event-driven; scope-filtered; resource metadata checked
+- Compliance metric: ComplianceRate = compliantResources / totalEvaluated
+- Exemptions X: legitimate exceptions ≠ hygiene gaps; apply minimal S, bounded time
+- Remediation R: E ∈ {Modify, DeployIfNotExists} + permissions ⇒ fix drift on existing resources
+- Assign built-ins vs custom: choose built-ins when match; else author JSON D
+
+5 Operational (Workflows, Demos)
+- W1 Assign policy/initiative → trigger/review eval → read compliance state
+- W2 Tag remediation: assign tag policy → start R → verify compliance
+- W3 Configure T on RG/resource → apply L → test operational impact
+- Monitoring: essential team tracks P compliance across workloads and platforms
+
+6 Decision Model (Selection, Scope, Trade-offs)
+- Choose I when multiple D for app/platform; choose single D for narrow control
+- Scope optimization: assign at highest S meeting least-privilege impact
+- E selection:
+  - Deny when risk_high ∧ prevent_before_create
+  - Audit when visibility_needed ∧ disruption_cost_high
+  - Modify/DeployIfNotExists when auto-fix feasible
+- T strategy: T_inheritance via P ⇒ ↓manual tagging burden; enforce canonical vocab
+- L placement: place on critical shared components (firewalls, VNets, routes) ⇒ minimize blast radius
+
+7 Relations & Dependencies (Math Notation)
+- Governance = P ∧ T ∧ L
+- Predictability ∝ |P| coverage ∧ E strength; Drift ∝ 1/Remediation cadence
+- CostVisibility ∝ TagCompleteness; TagCompleteness = f(P_enforcement, R_frequency)
+- RiskDecrease ΔRisk = g(Deny rate, Lock coverage); OperationalFriction ↑ with E severity ⇒ balance
+- DefenderScore ↑ as ComplianceRate_P↑ (P findings→Defender)
+
+8 Risks & Mitigations
+- R1 Overbroad Deny ⇒ deployment failures; Mitigate: test at lower S, staged rollout
+- R2 Tag inconsistency ⇒ bad reports; Mitigate: P enforce T + R legacy fix
+- R3 Excess Locks ⇒ ops friction; Mitigate: L only on crown jewels, document unlock SOP
+- R4 Exemptions misuse ⇒ hygiene decay; Mitigate: time-bound X, review cadence
+
+9 Metrics (KPIs)
+- ComplianceRate_P, TimeToRemediate, TagCompleteness%, DenyEventRate, LockCoverage%, ExemptionCount_active, DriftRecurrenceRate
+
+10 Patterns (Scenarios)
+- Platform subscription: P baseline at Subscription/MG; T for ownership/cost; L on shared infra ⇒ consistent cross-team rules
+- App landing zone: I_workload provides minimal necessary P; Tag inheritance; Dev speed preserved with targeted E
+
+11 Course Essentials (Logistics)
+- Duration: 1 hour 14 minutes
+- Level: Intermediate; Technology: Azure (2026)
+- Includes: badge, mentoring, Q&A, learning reinforcement; actual exam available; practice test not available
+
+12 Actions (Next Steps)
+- Assign built-in P for secure transfer on Storage; review compliance
+- Implement tag policy (environment=prod/dev/test); run R; verify
+- Apply L (read-only/delete) on critical RG/resources; validate impact
+- Establish exemption policy with expirations; monitor KPIs and iterate

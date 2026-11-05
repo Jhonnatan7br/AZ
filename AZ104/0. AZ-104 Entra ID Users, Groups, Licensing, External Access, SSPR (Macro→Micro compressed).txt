@@ -1,0 +1,95 @@
+AZ-104 — Entra ID Users, Groups, Licensing, External Access, SSPR (Macro→Micro compressed)
+
+RBAC = Role-Based Access Control
+SSPR = Self-Service Password Reset
+User = Entra ID → Users → New user → Basics → Properties → Assignments → Create → Validate
+Group = Entra ID → Groups → New group → Type + Name + Membership → Owners/Members|Dynamic rule → Create
+GroupMember = Group → Members → Add members → Select users
+GroupLicense = Group → Assign licenses → Members inherit → Validate/errors
+SSPR = Scope {None|Selected|All} → Auth methods/requirements → Registration + Notifications → Pilot → Validate at aka.ms/ssprsetup OR Rollout
+
+# User creation = Entra ID > Users → New user (Create new) → Set Basics (name, UPN with verified domain, temp password) → Properties (profile fields: dept/title/manager/office/phone) → Assignments (groups/roles/licenses only if approved) → Create → Securely deliver temp password (no email/chat) → Validate user type, UPN, display name, domain suffix in All Users → Adjust as needed; note sync/source-of-authority constraints for synced vs cloud-only users.
+# Group creation= Entra ID portal → Groups → New group → Set Group type (Security/Microsoft 365) + Name + Description + Membership type (Assigned/Dynamic user/Dynamic device) → Add owners/members or define dynamic rule → Create.
+# Add users to group = Entra ID portal → Groups → select group → Members: Add user/guest accounts → Owners: Add owner(s) → For guests, ensure B2B invite is sent/accepted and collaboration settings permit external members.
+# Group-Based Licencing = Entra ID → Create/choose pilot group (Security/M365) → Assign required licenses to the group (group-based) ⇒ members inherit entitlements; verify assignment, resolve common blockers (e.g., unverified domain, conflicting direct assignments), and validate end-user access.
+# SSPR config = Entra ID Admin Center → Password reset: set Scope S ∈ {None, Selected, All} (pick Selected ⇢ pilot G) ⇒ choose/auth Methods M and Requirements R (e.g., |M| ≥ k) ⇒ enable Notifications N (user/admin) ⇒ Registration/enforcement E ↑ ⇒ rollout/validate V (pilot → all) aka.ms/ssprsetup.
+
+0 — Strategy
+  - Objective: Reliable identity administration ⇒ secure, scalable, auditable workforce+B2B access
+  - Scope: Users, groups (assigned/dynamic), licensing (direct/group), B2B, SSPR
+  - Success=✓/Total where ✓=policy-compliant configs validated via pilot and portal checks
+  - Constraints: Attribute governance, permission boundaries, sync ownership, propagation lag
+  - Risks: ⚠ Wrong attributes ⇒ misrouting approvals; dynamic rule drift; manual edits vs sync; propagation delay; overbroad owners
+  - Mitigation: Standardized schemas, owner assignment, previews, pilots, notifications, escalation paths
+
+1 — Architecture
+  - Identity Objects: User, Group, Guest(B2B)
+  - Relations: user → belongs-to → groups; group → owns → membership; owner → manages → group
+  - Data Sources: Cloud-only users; some fields may be sync-controlled (external system ⟹ field lock)
+  - Membership Models: Assigned vs Dynamic(rule); rule ⇒ members = f(attributes)
+  - Licensing: License ∈ {direct, group-based}; effective=union(group grants, direct) − blockers
+  - SSPR: Policy(scope, auth-methods, notifications); Pilot ⊂ Tenant
+
+2 — Functional
+  - Users: create, update profile, manager, contact; verify persistence (close/reopen) ✓
+  - Groups: select type, set owners, set description/name, add members; for dynamic: define rule, preview, validate
+  - Licensing: apply to pilot group; detect blockers; verify assignment state
+  - B2B: invite guests; configure collaboration settings (external access patterns)
+  - SSPR: enable for pilot; test register+reset flows; notify users/admins; define escalation
+
+3 — Technical (rules, formulas, operators)
+  - Dynamic Group Rule: Members = {u | predicate(u.attributes)=True}; Manual edits ✗ (rule wins)
+  - Preview ⇒ ΔMembers = New − Old; Apply iff Δ acceptable
+  - Propagation: t_update → t_visible; expect lag ↑; d/dt(state sync) > 0 until convergence
+  - Licensing Blockers ⇒ assignment_result = requested − blockers; blockers ∈ {ineligible SKU, conflict}
+  - Profile Data Authority: field_editable = ¬sync_controlled ∧ has_permission
+  - Standardization: location, org, codes ≡ naming_standard; searchability ↑, reporting ↑
+  - Notifications: reset_event ⇒ user_notice ✓; privileged_reset ⇒ admin_notice ✓
+  - Rollout Safety: Pilot_size = P1; Org_wide when Errors_rate ≤ ε and Support_load ≤ threshold
+
+4 — Operational Playbooks
+  - Change Process:
+    1) Need clarification ⇒ map to correct object(field) (user ↔ group)
+    2) Check data authority (sync? permissions?) ⇒ edit ✓/⛔
+    3) Update → save → close/reopen → verify ✓
+    4) Notify dependent teams if data is consumed downstream
+  - Troubleshooting:
+    - Change not visible ⇒ refresh/reopen ⇒ wait Δt ⇒ check sync status ⇒ check RBAC ⇒ check external control
+    - Dynamic mismatch ⇒ fix rule, not membership; use attributes with strict governance
+  - Group Hygiene:
+    - Name/description ≡ purpose; owners assigned; minimal initial membership; review after save
+    - Self-service options tuned: open join vs approval based on sensitivity
+  - SSPR Operations:
+    - Methods change ⇒ full test (registration+reset)
+    - Communications: instructions + timing; escalation path defined; pilot feedback loop
+
+5 — Governance, Risk, Metrics
+  - Governance: attribute stewardship, owner responsibility, collaboration settings hardened for B2B
+  - Risks Matrix:
+    - Misrouting approvals ⇐ wrong manager/department → Approvals_fail ↑
+    - Dynamic sprawl ⇐ uncontrolled attributes → ΔMembers unpredictable
+    - Data drift ⇐ manual edits vs sync → Revert events
+  - Metrics:
+    - Provisioning Success = ✓/Total_changes
+    - Dynamic Rule Precision = correct_members/(correct_members+false_pos)
+    - License Coverage = licensed_users/target_users
+    - SSPR Adoption = registered_users/eligible_users; Reset Success = successful_resets/attempts
+    - Propagation SLA: P95(visibility_delay) ≤ target
+
+6 — Outcomes
+  - Reliable profiles ⇒ approvals/workflows route correctly; incident comms reach on-call
+  - Healthy groups ⇒ clear access boundaries; delegated management without excess privilege
+  - Predictable licensing ⇒ fewer blockers; pilot-first validation
+  - Secure B2B ⇒ governed external collaboration
+  - SSPR at scale ⇒ reduced admin load; improved UX; auditable events
+
+7 — Actions (for Eng Sys Admin)
+  - Create user+group; set owners/members; invite guest; verify objects ✓
+  - Configure pilot group for licensing+SSPR; validate end-user experience ✓
+  - Standardize profile fields; implement review/notify pattern
+  - For dynamic groups: start with 1 reliable attribute; use preview; expand complexity after validation
+
+8 — Course Facts
+  - Duration ≈ 57 minutes 34 seconds
+  - Level: Intermediate; Tech: Azure (2026)
+  - Status: Active; Badge: Yes; Exam: Yes; Practice Test: No; QA: Yes; Learning Reinforcement: Yes; Certificate: No

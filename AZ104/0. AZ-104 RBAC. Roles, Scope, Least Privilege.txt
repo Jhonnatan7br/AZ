@@ -1,0 +1,110 @@
+AZ-104 — Azure RBAC: Roles, Scopes, Least Privilege, IAM Access control
+
+RBAC Config = Scope → IAM → Role(min privilege) → Principal → Assign → Validate
+Inheritance = MG→Sub→RG→Resource
+Effective Access = Union(Direct + Inherited RBAC)
+Check Access = Scope → IAM → Check access → Principal → Effective roles + Scope (Direct/Inherited) → Validate
+Troubleshoot = Task/Action/Scope → Assignments → Effective Access → Gap? → Role/Scope fix → Validate
+
+# RBAC config = Select scope (Mgmt Group / Subscription / Resource Group / Resource) → IAM: Add role assignment → choose role (built-in/custom, least privilege) → select principal (User/Group/Service Principal/Managed Identity) → review inheritance/effective access → assign → validate with Check Access and audit Role assignments.
+# Built-in Azure roles Config = Choose scope (Management Group→Subscription→Resource Group RG→Resource) → IAM/Role assignments → Select principal (User/Group/Service Principal/Managed Identity) → Pick least-privileged built-in role (Reader/Contributor/Owner or service-specific: VM/Network/Storage Contributors; avoid Owner; use User Access Administrator for access-only) → Assign → Inheritance applies downward; effective access = ∑(direct + inherited) → Validate via Check Access → Adjust scope/role if overbroad.
+# Troubleshoot RBAC assignment: Clarify task/action+scope → navigate to exact scope (Resource/Resource Group/Subscription/Mgmt Group) → IAM: Role assignments (review direct vs inherited; filter by role/principal/type) → Check Access for principal → compare required action ∈ assigned role(s) ⇢ if missing, pick least-privileged role and correct scope; if wrong/inherited, remove/relocate → save, refresh, re-validate effective access.
+
+1 Strategic — Outcomes, Objectives, Value
+  1.1 Goal: enforce least privilege ⇒ risk↓, blast radius↓, auditability↑, troubleshooting speed↑
+  1.2 Objectives (∑10):
+    - Identify RBAC model: principals + roles + scopes + assignments
+    - Differentiate built-in roles; choose least-privileged fit
+    - Map scope hierarchy: Mgmt Group → Subscription → RG → Resource
+    - Interpret inheritance/overlap ⇒ effective access
+    - Inspect “who has access” + per-principal Check Access
+    - Apply least-privilege patterns to admin scenarios
+    - Assign roles at subscription/RG/resource; observe inheritance
+    - Decide explicit vs inherited assignment at a scope
+    - Troubleshoot denied actions via scope-first method
+    - Summarize core RBAC concepts
+  1.3 Success criteria/metrics:
+    - Overbroad assignments Δ↓
+    - Resource-level vs subscription-level assignment ratio ↑
+    - Time-to-diagnose access issues T_diagnose ↓
+    - Denied-action tickets/month λ_denied ↓ while task success ≥ target
+
+2 Architectural — Model, Hierarchy, Flow
+  2.1 RBAC building blocks:
+    - Security Principal (user, group, service principal, managed identity)
+    - Role Definition = set{allowed actions}
+    - Scope ∈ {MgmtGroup, Subscription, RG, Resource}
+    - Role Assignment = (Principal, Role, Scope)
+  2.2 Inheritance: Parent scope assignment ⇒ child scope effective permissions (monotonic add)
+  2.3 Effective access:
+    - Permissions_effective(principal, resource) = ∪ Assignments_up_chain ∩ Capabilities_required(resource)
+    - Overlap: ∪ of roles; Deny not covered in this course context
+  2.4 IAM/Portal views:
+    - Role assignments view: direct vs inherited, parent origin
+    - Check Access: per-principal verification at scope
+
+3 Functional — Capabilities, Decisions, Patterns
+  3.1 Capabilities:
+    - Review who-has-access at scope
+    - Filter by role/principal/assignment type
+    - Validate single principal’s access (Check Access)
+  3.2 Decisions:
+    - Role choice: minimize actions ⟂ task requirements (least privilege)
+    - Scope choice: minimize coverage set; prefer Resource ≤ RG ≪ Subscription ≤ MgmtGroup
+    - Explicit vs inherited: assign at lowest correct scope to avoid spillover
+  3.3 Patterns (examples):
+    - Storage tasks ⇒ Storage Account Contributor @ resource/RG (not Subscription)
+    - Single-VM support ⇒ VM-scoped role @ resource
+    - Multi-resource task ⇒ multiple resource-level assignments vs one broad RG/Subscription role (risk trade-off)
+  3.4 Audit hygiene:
+    - Group-centric assignments (clear names) ⇒ reviewability↑
+    - Annotate reason for powerful roles ⇒ future audits faster
+    - Periodic cleanup of stale direct assignments ⇒ risk↓
+
+4 Technical — Procedures, Algorithms, Checks
+  4.1 Scope-first troubleshooting algorithm:
+    - Define task: action α, target scope S_target
+    - Navigate to S_target ⇒ IAM: list Assignments_direct ∪ Assignments_inherited
+    - Verify α ∈ ⋃ RoleDefinition(actions) assigned to principal
+      - If α ∉ ⋃actions ⇒ missing permission ⇒ choose role r_min s.t. α ∈ actions(r_min)
+      - Else α ∈ ⋃actions ⇒ investigate blockers outside RBAC (not covered), or wrong scope
+    - Decision: ΔRole, ΔScope, or both; avoid random changes
+  4.2 Review pitfalls (avoid):
+    - Reviewing at parent when issue at child (or vice versa) ⇒ false conclusions
+    - Searching user only; omit group/SP ⇒ incomplete
+    - Expect child-scope assignments to appear at parent (they do not)
+    - Confusing Azure AD directory roles ≠ Azure RBAC resource roles
+  4.3 Optimization formulas:
+    - Risk_exposure ≈ ∑(Privilege_width × Scope_area × Principal_count)
+      ⇒ minimize by: reduce actions, narrow scope, assign to groups not many individuals
+    - Cost_of_precision ≈ Number_of_assignments
+      Trade-off: Broad_scope_assignment_count = 1, Risk↑; Fine_grain_assignments > 1, Risk↓
+      Optimize: argmin_{assignments} [Risk_exposure + λ × Admin_overhead]
+
+5 Operational — Actions, Governance, Outcomes
+  5.1 Actions:
+    - Assign built-in roles at Subscription/RG/Resource; verify in portal
+    - Use Check Access for per-user validation
+    - Filter and document assignments; tag rationale for elevated roles
+    - Periodic reviews: remove obsolete direct assignments; prefer group-based
+  5.2 Dependencies:
+    - Accurate task definition ⇒ correct role/scope mapping
+    - Clear group taxonomy ⇒ audit effectiveness
+  5.3 Risks:
+    - Over-privilege (P0) ⛔ ⇒ accidental/malicious change surface ↑
+    - Scope mismatch (P1) ⚠ ⇒ hidden access or denied actions
+    - Review at wrong scope (P1) ⚠ ⇒ misdiagnosis
+  5.4 Outcomes:
+    - Least privilege enforced ✓
+    - Effective access predictable ✓
+    - Troubleshooting deterministic ✓
+    - Compliance/audit readiness ↑
+
+6 Course Logistics — Modality, Assessment, Support
+  6.1 Duration = 63 minutes
+  6.2 Status = Active; Planned replacement = No
+  6.3 Badge = Yes; Completion certificate = No
+  6.4 Exam availability = Yes; Practice test = No
+  6.5 Mentoring = Yes; QA = Yes; Learning reinforcement = Yes
+  6.6 Technology version = Azure 2026
+  6.7 Audience = Intermediate; Instructor = Sven Batalla
